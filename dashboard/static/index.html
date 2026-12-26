@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Freefall routing dashboard</title>
+  <style>
+    :root {
+      --bg: #f4f1ea;
+      --ink: #1c1915;
+      --muted: #5c564c;
+      --card: #fffdf8;
+      --line: #ddd6c8;
+      --ok: #1f6b3a;
+      --wait: #8a5a12;
+      --bad: #8a2b2b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font: 16px/1.45 "Avenir Next", "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+    }
+    main { max-width: 980px; margin: 0 auto; padding: 32px 20px 64px; }
+    h1 { font-size: 28px; margin: 0 0 8px; }
+    h2 { font-size: 18px; margin: 0 0 12px; }
+    p, li { color: var(--muted); }
+    .lead { margin: 0 0 24px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .label { font-size: 12px; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+    .value { font-size: 20px; margin-top: 4px; }
+    .ok { color: var(--ok); }
+    .wait { color: var(--wait); }
+    .bad { color: var(--bad); }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+    ol { padding-left: 20px; }
+    button {
+      border: 1px solid var(--line);
+      background: var(--ink);
+      color: white;
+      border-radius: 8px;
+      padding: 8px 12px;
+      cursor: pointer;
+    }
+    .row { display: flex; justify-content: space-between; gap: 12px; align-items: center; margin-bottom: 16px; }
+    code { font-family: ui-monospace, Menlo, monospace; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="row">
+      <div>
+        <h1>Freefall routing dashboard</h1>
+        <p class="lead">One place for subscription plans, API keys, and which job each route can actually do. No keys or tokens are shown.</p>
+      </div>
+      <button type="button" id="refresh">Refresh</button>
+    </div>
+    <div class="grid" id="summary"></div>
+    <section class="card" style="margin-top:16px">
+      <h2>Plans on this Mac</h2>
+      <div class="grid" id="plans"></div>
+    </section>
+    <section class="card" style="margin-top:16px">
+      <h2>What each role uses</h2>
+      <table>
+        <thead><tr><th>Role</th><th>Route</th><th>Why</th></tr></thead>
+        <tbody id="roles"></tbody>
+      </table>
+    </section>
+    <section class="card" style="margin-top:16px">
+      <h2>Default order when Freefall picks for you</h2>
+      <ol id="order"></ol>
+    </section>
+    <section class="card" style="margin-top:16px">
+      <h2>API keys in this environment</h2>
+      <div class="grid" id="keys"></div>
+    </section>
+    <section class="card" style="margin-top:16px">
+      <h2>Mac setup</h2>
+      <ol id="setup"></ol>
+    </section>
+    <p id="error" class="bad"></p>
+  </main>
+  <script>
+    const esc = (value) => String(value).replace(/[&<>"']/g, (ch) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    }[ch]));
+    const stateClass = (state) => {
+      if (state === "signed-in") return "ok";
+      if (state === "missing" || state === "signed-out") return "bad";
+      return "wait";
+    };
+    const card = (label, value, cls) =>
+      `<div class="card"><div class="label">${esc(label)}</div><div class="value ${cls || ""}">${esc(value)}</div></div>`;
+
+    async function load() {
+      const error = document.getElementById("error");
+      error.textContent = "";
+      try {
+        const data = await fetch("/api/status").then((r) => r.json());
+        if (data.error) throw new Error(data.error);
+        document.getElementById("summary").innerHTML = [
+          card("Planner Freefall would pick", data.pick),
+          card("Configured provider", data.configured_provider),
+          card("Plan fallback", data.subscription_fallback ? "on" : "off"),
+          card("Plan order", data.subscription_order.join(" → ")),
+        ].join("");
+        document.getElementById("plans").innerHTML = Object.entries(data.plans).map(([name, plan]) =>
+          card(name + " · " + plan.cli, plan.state, stateClass(plan.state))
+        ).join("");
+        document.getElementById("roles").innerHTML = data.roles.map((row) =>
+          `<tr><td>${esc(row.role)}</td><td><code>${esc(row.route)}</code></td><td>${esc(row.why)}</td></tr>`
+        ).join("");
+        document.getElementById("order").innerHTML = data.order.map((step) => `<li>${esc(step)}</li>`).join("");
+        document.getElementById("keys").innerHTML = Object.entries(data.keys).map(([name, value]) =>
+          card(name, value, value === "not set" ? "wait" : "ok")
+        ).join("");
+        document.getElementById("setup").innerHTML = data.setup.map((step) => `<li>${esc(step)}</li>`).join("");
+      } catch (err) {
+        error.textContent = "Could not read routing status: " + err.message;
+      }
+    }
+    document.getElementById("refresh").addEventListener("click", load);
+    load();
+  </script>
+</body>
+</html>

@@ -444,6 +444,26 @@ Run `freefall serve` with the app connected and the MCP server drives the app th
 | `chatgpt:` or `chatgpt:<model>` | your ChatGPT plan, no API key: runs the Codex CLI you installed and signed in with (`codex login`), locked down (no shell, apps, web search or MCP servers, read-only, ephemeral) to one tool that returns command lines. In the app: Settings > Models > Use my ChatGPT plan |
 | `claude-plan:` or `claude-plan:<model>` | your Claude plan, no API key: runs the Claude Code CLI you installed and signed in with (`claude auth login`), locked down (print mode, no tools, no MCP, no session saved) and returns command lines. `claude:` stays the Anthropic API alias and still needs `ANTHROPIC_API_KEY`. In the app: Settings > Models > Use my Claude plan |
 
+### Routing dashboard (Mac)
+
+A small Mac app shows the same routing in one place: which plan is signed in, which planner Freefall would pick, and which jobs stay on this computer (safety checker, speech, Live). It never shows keys or tokens.
+
+From a source checkout:
+
+```bash
+python3 dashboard/server.py
+# then open http://127.0.0.1:8766
+```
+
+Or build the downloadable app:
+
+```bash
+sh scripts/build_routing_dashboard_app.sh
+open "dist/Routing Dashboard.app"
+```
+
+The zip is `dist/Routing-Dashboard-macOS.zip`. On first open, macOS may ask you to allow an unsigned app: right-click the app and choose Open.
+
 ### Use a ChatGPT or Claude plan (no API key)
 
 On a Mac with the ChatGPT app or Claude app already signed in, Freefall can plan through the official command-line tools those products install. It never reads their sign-in files and never asks you to paste a token.
