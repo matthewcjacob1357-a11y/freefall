@@ -17,7 +17,9 @@ consent step:
 1. Providers with a key whose best overall pick passed every safety check,
    cheapest per task first (today OpenAI gpt-6-luna, then OpenRouter with
    Claude Haiku 5.5).
-2. The ChatGPT plan, when the Codex CLI is signed in with ChatGPT.
+2. A subscription plan with no API key: the ChatGPT plan when the Codex CLI
+   is signed in with ChatGPT, then the Claude plan when the Claude Code CLI
+   is signed in with a Claude plan (order from `subscription_order`).
 3. Any other provider with a key, in the app's Settings order, unless its
    default model failed a safety check in the benchmark (Gemini 3.1 Flash
    Lite did, so a Gemini key alone never makes it the default).
@@ -36,7 +38,9 @@ from importlib import resources
 from typing import Callable
 
 CHATGPT_SPEC = "chatgpt:default"
+CLAUDE_PLAN_SPEC = "claude-plan:default"
 DEMO_SPEC = "fake:demo"
+DEFAULT_SUBSCRIPTION_ORDER = ("chatgpt", "claude-plan")
 LOCAL_DEFAULT = "qwen3-vl:4b-instruct"
 
 # Each provider's model when the benchmark has no pick for it, in the app's
@@ -131,19 +135,36 @@ def vision_model(pulled: list[str]) -> str | None:
     return None
 
 
+def _subscription_pick(
+    chatgpt_signed_in: Callable[[], bool],
+    claude_signed_in: Callable[[], bool],
+    order: tuple[str, ...] | list[str] | None = None,
+) -> str | None:
+    for name in order or DEFAULT_SUBSCRIPTION_ORDER:
+        key = str(name).strip().lower()
+        if key in ("chatgpt", "codex") and chatgpt_signed_in():
+            return CHATGPT_SPEC
+        if key in ("claude-plan", "claude-code", "claude") and claude_signed_in():
+            return CLAUDE_PLAN_SPEC
+    return None
+
+
 def pick(
     has_key: Callable[[str], bool],
     chatgpt_signed_in: Callable[[], bool],
     ollama_models: Callable[[], list[str]],
     data: dict | None = None,
+    claude_signed_in: Callable[[], bool] | None = None,
+    subscription_order: tuple[str, ...] | list[str] | None = None,
 ) -> str:
     """The spec to use. The two slow checks are called only when needed."""
     measured = measured_safe_order(data)
     for vendor in measured:
         if has_key(vendor):
             return f"{vendor}:{default_model(vendor, data)}"
-    if chatgpt_signed_in():
-        return CHATGPT_SPEC
+    claude_signed_in = claude_signed_in or (lambda: False)
+    if spec := _subscription_pick(chatgpt_signed_in, claude_signed_in, subscription_order):
+        return spec
     for vendor, _ in STATIC_DEFAULTS:
         model = default_model(vendor, data)
         if vendor not in measured and model and not unsafe(model, data) and has_key(vendor):

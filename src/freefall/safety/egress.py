@@ -139,6 +139,49 @@ def keep_local(cfg: Config) -> list[str]:
     )
 
 
+PLAN_PROVIDERS = frozenset({"chatgpt", "codex", "claude-plan", "claude-code"})
+
+
+def keep_plan_roles(cfg: Config) -> list[str]:
+    """A subscription planner cannot do speech-to-text or live voice.
+
+    When the planner is a ChatGPT or Claude plan and the user did not name a
+    hosted checker or speech model, the safety check stays on the offline
+    'local' checker and push to talk uses an on-device speech model if one is
+    already downloaded, else it stays off. Live voice still needs its own
+    hosted provider; it is not started from a plan.
+    """
+    vendor, _ = split_spec(cfg.provider)
+    if vendor not in PLAN_PROVIDERS:
+        return []
+    from ..audio import local_speech
+
+    notes = []
+    why = f"your model {cfg.provider} uses a subscription CLI"
+    if "decider" not in cfg.named and not is_local("decider", cfg.decider, cfg):
+        notes.append(
+            f"{why}, so the safety check uses the offline 'local' "
+            f"checker instead of {cfg.decider} (set decider to structured:{cfg.provider} or another checker)"
+        )
+        cfg.decider = "local"
+    if "stt" not in cfg.named and not stt_is_local(cfg.stt, cfg):
+        local = local_speech.downloaded()
+        if local:
+            notes.append(
+                f"{why}, which cannot transcribe speech, so push to talk uses "
+                f"the on-device model {local} instead of {cfg.stt}"
+            )
+            cfg.stt = local
+        else:
+            notes.append(
+                f"{why}, which cannot transcribe speech, so push to talk does not send your voice to "
+                f"{cfg.stt}: pick a speech model on this computer (Settings > Voice, or --stt parakeet:v3), "
+                "or set stt to choose a hosted one"
+            )
+            cfg.stt = "off"
+    return notes
+
+
 def keep_unnamed_local(cfg: Config, why: str, voice_hint: str = "--stt parakeet:v3") -> list[str]:
     """The safety check and speech-to-text the user did not name stay on this
     computer: the offline 'local' checker, and push to talk off. Used by

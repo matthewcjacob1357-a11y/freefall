@@ -192,9 +192,10 @@ flowchart LR
 
 - **Native macOS app.** A menu-bar app with push to talk (hold the talk shortcut, ⌃Space by default), an on-screen companion that shows where it is about to act, and four input modes: Dry-run, Background (works inside another app while your pointer stays put), Drive, and Guide (explains, points and draws, never acts). See [The macOS app](#the-macos-app).
 - **Spoken replies, off by default.** Answers are written on screen. Turn on Speak replies (Settings > Voice) and every reply is spoken as it arrives, on your Mac with no key and no network. An OpenAI voice is optional. The talk shortcut (⌃Space by default) or Esc stops it at once.
-- **Any model.** One `vendor:model` string picks the planner: OpenAI, Anthropic, Gemini, OpenRouter, Ollama, LM Studio, vLLM or any OpenAI-compatible server. Or your ChatGPT plan, with no API key, through the Codex CLI you already signed in with. No vendor SDKs; every adapter is a thin HTTP client.
+- **Any model.** One `vendor:model` string picks the planner: OpenAI, Anthropic, Gemini, OpenRouter, Ollama, LM Studio, vLLM or any OpenAI-compatible server. Or your ChatGPT plan, with no API key, through the Codex CLI you already signed in with. Or your Claude plan, with no API key, through the Claude Code CLI you already signed in with. No vendor SDKs; every adapter is a thin HTTP client.
 - **The best model by default.** On first launch Freefall picks the best working model from the public benchmark ([BENCHMARKS.md](BENCHMARKS.md)), one that passed every safety check, and keeps that pick. A model you choose always wins.
 - **Sign in with ChatGPT (Mac).** One click runs the Codex sign-in and switches to your ChatGPT plan, with the usual disclosure first.
+- **Sign in with Claude (Mac).** One click runs the Claude Code sign-in and switches to your Claude plan, with the usual disclosure first. Anthropic's terms restrict third-party use of Claude plans; Freefall only runs the official CLI you signed in with.
 - **Full-duplex Live voice (opt-in).** Google's gemini-live-duplex-1 listens while it talks: talk over it and its voice and running actions stop; say "stop" and the work stops. See [Live mode](#live-mode-preview).
 - **Consent before the first frame on Windows and Linux.** The client names every hosted service that gets your screen and sends nothing until you agree.
 - **Continuous screen.** ScreenCaptureKit capture that only sends changed frames, downscaled and timestamped. Retina and multi-display aware. Hide any app from capture with `--exclude-app <bundle id>`.
@@ -441,6 +442,20 @@ Run `freefall serve` with the app connected and the MCP server drives the app th
 | `deepseek:<model>` | DeepSeek Chat Completions, streamed with thinking off, e.g. `deepseek:deepseek-flash` (`deepseek-v4-pro` cannot read images) |
 | `ollama:<model>`, `lmstudio:<model>`, `vllm:<model>`, `openai-compatible:<model>` | local or self-hosted servers |
 | `chatgpt:` or `chatgpt:<model>` | your ChatGPT plan, no API key: runs the Codex CLI you installed and signed in with (`codex login`), locked down (no shell, apps, web search or MCP servers, read-only, ephemeral) to one tool that returns command lines. In the app: Settings > Models > Use my ChatGPT plan |
+| `claude-plan:` or `claude-plan:<model>` | your Claude plan, no API key: runs the Claude Code CLI you installed and signed in with (`claude auth login`), locked down (print mode, no tools, no MCP, no session saved) and returns command lines. `claude:` stays the Anthropic API alias and still needs `ANTHROPIC_API_KEY`. In the app: Settings > Models > Use my Claude plan |
+
+### Use a ChatGPT or Claude plan (no API key)
+
+On a Mac with the ChatGPT app or Claude app already signed in, Freefall can plan through the official command-line tools those products install. It never reads their sign-in files and never asks you to paste a token.
+
+1. Install the Codex CLI and the Claude Code CLI yourself (see developers.openai.com/codex and code.claude.com/docs). Freefall does not download them.
+2. Sign in: `codex login` and choose Sign in with ChatGPT; `claude auth login` and sign in with your Claude plan (not an API key).
+3. In Freefall.app: Settings > Models > **Use my ChatGPT plan** or **Use my Claude plan**. From the command line: `--provider chatgpt:` or `--provider claude-plan:`.
+4. With no API key configured, Freefall prefers a signed-in plan over the Demo model. `subscription_order` (default `chatgpt`, then `claude-plan`) picks which plan comes first. If the chosen plan is signed out or hits a plan limit, Freefall tries the other signed-in plan before failing.
+
+Speech-to-text and Live voice cannot run on these CLIs. With a plan selected and no speech model named, Freefall uses an on-device speech model if one is already downloaded, otherwise push to talk stays off. Live mode still needs its own hosted provider and key. The safety checker falls back to Freefall's offline checker unless you name another one. The safety gate, confirmations, Esc-twice kill switch and secret redaction stay the same.
+
+Limits: subscription plans have their own rate limits; a long session can pause until the plan resets. Anthropic's published terms restrict third-party apps from routing requests through a Claude Free, Pro, Max or Ultra plan. Freefall only starts the unmodified Claude Code CLI the same way you would in Terminal. Check those terms before you turn the Claude plan on. `claude:<model>` is still the Anthropic API and needs `ANTHROPIC_API_KEY`.
 
 Decision models (`--decider`): `openai:gpt-6-luna` (OpenAI Decisions API), `structured:<provider string>` (JSON answers from any provider above), `jev` (TypeSafe), `jev:openrouter:typesafe/jev-1.14` (Jev through OpenRouter's Decisions API, same OpenRouter key as the planner), `nemotron` (NVIDIA Nemotron 3.5 Decision 8B on your own vLLM or SGLang server, no key, text only: frames are not sent, the safety gate keeps its offline check as a floor, a malformed or empty reply asks instead of running, and Live mode's `check` tool and MCP `decide` do not work; `FREEFALL_NEMOTRON_BASE_URL`, default `http://127.0.0.1:8000/v1`), `local` (offline heuristics, used when no key is set).
 

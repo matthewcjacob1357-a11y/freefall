@@ -63,6 +63,7 @@ def test_then_the_chatgpt_plan_other_keys_local_and_the_demo():
     )
     assert first_model.pick(keys(), lambda: False, lambda: ["llama3:8b"]) == "fake:demo", "a text-only model cannot see"
     assert first_model.pick(keys(), lambda: False, lambda: []) == "fake:demo"
+    assert first_model.pick(keys(), lambda: False, lambda: [], claude_signed_in=lambda: True) == "claude-plan:default"
 
 
 def test_a_pick_below_full_safety_falls_back_to_the_static_default():

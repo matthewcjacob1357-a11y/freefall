@@ -399,6 +399,8 @@ final class AppState: ObservableObject {
     @Published var brainNote: String?
     /// "Use my ChatGPT plan": is the user's Codex CLI there and signed in (category only).
     @Published var chatgptSignIn: ChatGPTPlan.SignIn = .unchecked
+    /// "Use my Claude plan": is the user's Claude Code CLI there and signed in (category only).
+    @Published var claudeSignIn: ClaudePlan.SignIn = .unchecked
     /// Onboarding's "Signed in on this Mac": each agent CLI's own status check (category only).
     @Published var agentAccounts: [AgentCLI: AgentAccount] = [:]
     /// The onboarding page a first run left off on (`OnboardingStep.key`), so a
@@ -445,6 +447,9 @@ final class AppState: ObservableObject {
     /// "Sign in with ChatGPT": where `codex login` stands.
     @Published var chatgptSigningIn: ChatGPTPlan.SignInProgress = .idle
     var cancelChatGPTSignIn: (() -> Void)?
+    /// "Sign in with Claude": where `claude auth login` stands.
+    @Published var claudeSigningIn: ClaudePlan.SignInProgress = .idle
+    var cancelClaudeSignIn: (() -> Void)?
     /// Runs `codex login`; replaced in tests (no process, no browser). Calls
     /// `page` with a sign-in link it printed and `done(exit code, timed out)`
     /// on the main queue; returns a cancel action.
@@ -452,6 +457,12 @@ final class AppState: ObservableObject {
         = { launch, page, done in AppState.codexLogin(launch, page: page, done: done) }
     /// Where `codex` is and what it runs with; nil when it is not installed. Replaced in tests.
     lazy var findCodex: () -> CodexLaunch? = { AppState.codexLaunch() }
+    lazy var findClaude: () -> ClaudeLaunch? = { AppState.claudeLaunch() }
+    lazy var checkClaudeSignIn: (@escaping () -> Void) -> Void = { [unowned self] done in
+        self.checkClaudePlan(then: done)
+    }
+    lazy var runClaudeLogin: (ClaudeLaunch, @escaping (URL) -> Void, @escaping (Int32?, Bool) -> Void) -> () -> Void
+        = { launch, page, done in AppState.claudeLogin(launch, page: page, done: done) }
     /// Restart our brain so its Codex app-server reads a new sign-in; replaced in tests.
     lazy var restartBrainForNewSignIn: () -> Void = { [unowned self] in
         DispatchQueue.global().async { [self] in
@@ -1015,6 +1026,7 @@ final class AppState: ObservableObject {
     func chooseModel(_ name: String) {
         providerPickedForMe = false  // the user chose, even the card the app had picked
         if name == ChatGPTPlan.providerName { setUseChatGPTPlan(true); return }
+        if name == ClaudePlan.providerName { setUseClaudePlan(true); return }
         guard provider != name else { return }
         if name == "Demo" {
             useDemoModel()

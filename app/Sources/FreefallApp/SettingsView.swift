@@ -199,6 +199,7 @@ struct SettingsView: View {
             }
             ModelPicksNote(provider: state.provider, model: state.model)
             ChatGPTPlanRow(state: state)
+            ClaudePlanRow(state: state)
         }
     }
 

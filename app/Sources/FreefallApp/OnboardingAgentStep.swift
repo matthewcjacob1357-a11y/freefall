@@ -192,6 +192,13 @@ extension OnboardingView {
                 .background(RoundedRectangle(cornerRadius: 14).fill(OB.card))
                 .overlay(RoundedRectangle(cornerRadius: 14).stroke(OB.line, lineWidth: 1))
             }
+            if !checkingAccounts, [.signedOut, .apiKeyOnly].contains(state.agentAccounts[.claude]) || state.claudeSigningIn != .idle {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Claude Code is on this Mac but not signed in with a Claude plan. Sign in to use your Claude plan, with no API key.")
+                        .font(.callout).foregroundStyle(OB.ink2).fixedSize(horizontal: false, vertical: true)
+                    ClaudeSignInControls(state: state)
+                }
+            }
             if !checkingAccounts, [.signedOut, .apiKeyOnly].contains(state.agentAccounts[.codex]) || state.chatgptSigningIn != .idle {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Codex is on this Mac but not signed in with ChatGPT. Sign in to use your ChatGPT plan, with no API key.")
