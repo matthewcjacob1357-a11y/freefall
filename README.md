@@ -446,7 +446,7 @@ Run `freefall serve` with the app connected and the MCP server drives the app th
 
 ### Floating control bar
 
-Freefall.app opens as a corner bar: type in **Control computer**, or tap the mic. Speech uses the Mac's microphone and Freefall's on-device speech path, with no API key. The idle orange Drop no longer follows your pointer (Settings > General > Follow my cursor when idle can turn that back on).
+Freefall.app opens as a corner bar: type in **Control computer**, or tap the mic. Drag the bar by its background; the text field still selects. The last place is remembered, and a smaller screen pulls the bar back on screen. The minus control collapses it to a chip; click the chip, or the menu-bar icon, to open it again. Speech uses the Mac's microphone and Freefall's on-device speech path, with no API key. The idle orange Drop no longer follows your pointer (Settings > General > Follow my cursor when idle can turn that back on).
 
 Build and open Freefall.app on an Apple Silicon Mac:
 

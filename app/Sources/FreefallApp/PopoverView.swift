@@ -1,3 +1,4 @@
+import AppKit
 import FreefallClient
 import FreefallCore
 import SwiftUI
@@ -10,7 +11,7 @@ struct PopoverView: View {
     /// The tallest the box may be on the screen it opens on
     /// (`CommandBox.maxHeight`); nil for previews and `--shot` renders.
     var maximumHeight: CGFloat?
-    /// The floating bar: one prompt and a mic, snapped to a screen corner.
+    /// The floating bar: one prompt and a mic. Drag the background to move it.
     var compact = false
     @ViewState private var activityHeight: CGFloat = 0
     @FocusState var askFocused: Bool
@@ -34,36 +35,75 @@ struct PopoverView: View {
         }
     }
 
-    /// The Skydive-style corner bar: placeholder and a round mic, nothing else.
+    /// The Skydive-style corner bar: placeholder, a small minimize control, and a round mic.
+    /// Minimized, it is a chip. The background drags the window; the text field keeps its own clicks.
     private var cornerBar: some View {
-        HStack(spacing: 10) {
-            TextField("Control computer", text: $state.draft)
-                .textFieldStyle(.plain)
-                .font(.system(size: 16, weight: .medium))
-                .foregroundStyle(Color.white.opacity(0.92))
-                .focused($askFocused)
-                .onSubmit { state.ask(state.draft) }
-            Button { state.listening ? state.stopListening() : state.startListening() } label: {
-                ZStack {
-                    Circle().fill(state.listening ? Color.red.opacity(0.72) : Color.white.opacity(0.10))
-                    Image(systemName: state.listening ? "mic.fill" : "mic")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(Color.white.opacity(0.92))
-                }
-                .frame(width: 34, height: 34)
+        Group {
+            if state.cornerBarMinimized {
+                cornerChip
+            } else {
+                cornerField
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(state.listening ? "Stop listening" : "Talk")
         }
-        .padding(.leading, 18)
-        .padding(.trailing, 8)
-        .padding(.vertical, 8)
-        .frame(width: 340, height: 52)
-        .background(
-            Capsule(style: .continuous)
+    }
+
+    private var cornerField: some View {
+        ZStack {
+            WindowDragSurface()
+            HStack(spacing: 8) {
+                TextField("Control computer", text: $state.draft)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(Color.white.opacity(0.92))
+                    .focused($askFocused)
+                    .onSubmit { state.ask(state.draft) }
+                Button { state.cornerBarMinimized = true } label: {
+                    Image(systemName: "minus")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Color.white.opacity(0.72))
+                        .frame(width: 22, height: 22)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Minimize")
+                .help("Minimize")
+                Button { state.listening ? state.stopListening() : state.startListening() } label: {
+                    ZStack {
+                        Circle().fill(state.listening ? Color.red.opacity(0.72) : Color.white.opacity(0.10))
+                        Image(systemName: state.listening ? "mic.fill" : "mic")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(Color.white.opacity(0.92))
+                    }
+                    .frame(width: 34, height: 34)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(state.listening ? "Stop listening" : "Talk")
+            }
+            .padding(.leading, 18)
+            .padding(.trailing, 8)
+        }
+        .frame(width: CornerBar.expanded.width, height: CornerBar.expanded.height)
+        .background(cornerFill(Capsule(style: .continuous)))
+    }
+
+    private var cornerChip: some View {
+        ZStack {
+            Circle()
                 .fill(Color(red: 0.18, green: 0.22, blue: 0.30).opacity(0.88))
-                .overlay(Capsule(style: .continuous).stroke(Color.white.opacity(0.14), lineWidth: 1))
-        )
+                .overlay(Circle().stroke(Color.white.opacity(0.14), lineWidth: 1))
+            Image(systemName: "chevron.up")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Color.white.opacity(0.9))
+            ChipHitTarget { state.cornerBarMinimized = false }
+        }
+        .frame(width: CornerBar.chip.width, height: CornerBar.chip.height)
+        .accessibilityLabel("Show Control computer")
+        .help("Show Control computer")
+    }
+
+    private func cornerFill<S: InsettableShape>(_ shape: S) -> some View {
+        shape
+            .fill(Color(red: 0.18, green: 0.22, blue: 0.30).opacity(0.88))
+            .overlay(shape.stroke(Color.white.opacity(0.14), lineWidth: 1))
     }
 
     private var fullBox: some View {
@@ -433,5 +473,45 @@ struct PopoverView: View {
         let f = DateFormatter()
         f.dateFormat = "EEE"
         return f.string(from: d)
+    }
+}
+
+/// Drags the window from the bar's background. Sits behind the text field
+/// and the buttons, so selecting text and pressing the mic still work.
+private struct WindowDragSurface: NSViewRepresentable {
+    func makeNSView(context: Context) -> DragView { DragView() }
+    func updateNSView(_ view: DragView, context: Context) {}
+
+    final class DragView: NSView {
+        override var mouseDownCanMoveWindow: Bool { true }
+        override func mouseDown(with event: NSEvent) {
+            window?.performDrag(with: event)
+        }
+    }
+}
+
+/// The minimized chip: a click expands it, a drag moves it.
+private struct ChipHitTarget: NSViewRepresentable {
+    var expand: () -> Void
+    func makeNSView(context: Context) -> ChipView {
+        let view = ChipView()
+        view.expand = expand
+        return view
+    }
+    func updateNSView(_ view: ChipView, context: Context) { view.expand = expand }
+
+    final class ChipView: NSView {
+        var expand: () -> Void = {}
+        override var mouseDownCanMoveWindow: Bool { true }
+        override func mouseDown(with event: NSEvent) {
+            let start = window?.frame.origin
+            window?.performDrag(with: event)
+            if let start, let now = window?.frame.origin,
+               hypot(now.x - start.x, now.y - start.y) < 3 {
+                expand()
+            } else if start == nil {
+                expand()
+            }
+        }
     }
 }

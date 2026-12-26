@@ -6,7 +6,9 @@ import SwiftUI
 /// The floating command box's content: the box on the panel's surface.
 struct CommandPanelRoot: View {
     var box: PopoverView
-    var body: some View { box.background(P.surface) }
+    var body: some View {
+        if box.compact { box } else { box.background(P.surface) }
+    }
 }
 
 /// The floating command box's window: a non-activating panel, as Spotlight

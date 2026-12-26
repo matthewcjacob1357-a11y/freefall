@@ -207,6 +207,19 @@ final class AppState: ObservableObject {
     }
     @Published var showBuddy: Bool { didSet { defaults.set(showBuddy, forKey: "showBuddy"); overlay.model.visible = showBuddy } }
     @Published var followCursor: Bool { didSet { defaults.set(followCursor, forKey: "followCursor"); overlay.model.followPointer = followCursor } }
+    /// The floating Control computer bar collapsed to a chip. Restored on the next launch.
+    @Published var cornerBarMinimized: Bool { didSet { defaults.set(cornerBarMinimized, forKey: "cornerBarMinimized") } }
+
+    /// Last dragged origin of the control bar, in screen points. Nil until the user moves it.
+    func savedCornerBarOrigin() -> CGPoint? {
+        guard defaults.object(forKey: "cornerBarX") != nil, defaults.object(forKey: "cornerBarY") != nil else { return nil }
+        return CGPoint(x: defaults.double(forKey: "cornerBarX"), y: defaults.double(forKey: "cornerBarY"))
+    }
+
+    func saveCornerBarOrigin(_ origin: CGPoint) {
+        defaults.set(Double(origin.x), forKey: "cornerBarX")
+        defaults.set(Double(origin.y), forKey: "cornerBarY")
+    }
     @Published var speed: Double { didSet { defaults.set(speed, forKey: "speed") } }
     @Published var letModelSeeFreefall: Bool { didSet { defaults.set(letModelSeeFreefall, forKey: "seeFreefall") } }
     /// Settings > Privacy: black out password manager windows in every frame (on by default).
@@ -568,6 +581,7 @@ final class AppState: ObservableObject {
         } else {
             followCursor = d.object(forKey: "followCursor") as? Bool ?? false
         }
+        cornerBarMinimized = d.bool(forKey: "cornerBarMinimized")
         speed = d.object(forKey: "speed") as? Double ?? 0.5
         letModelSeeFreefall = d.bool(forKey: "seeFreefall")
         hidePasswordManagers = d.object(forKey: "hidePasswordManagers") as? Bool ?? true
