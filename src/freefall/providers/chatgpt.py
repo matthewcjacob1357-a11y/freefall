@@ -201,6 +201,30 @@ def _newest_first(pattern: str) -> list[str]:
     return sorted(glob(pattern), key=mtime, reverse=True)
 
 
+def gui_bin_dirs(home: Path) -> list[str]:
+    """Folders a macOS GUI app does not inherit on PATH, but CLIs live in."""
+    return [str(home / ".local/bin"), "/opt/homebrew/bin", "/usr/local/bin"]
+
+
+def with_gui_path(env: dict[str, str], home: Path | None = None) -> dict[str, str]:
+    """Copy `env` with ~/.local/bin, Homebrew and /usr/local/bin first on PATH.
+
+    Finder and other GUI launches get PATH=/usr/bin:/bin:/usr/sbin:/sbin, so
+    `codex`, `claude`, `uv` and `node` in those folders are otherwise invisible.
+    An empty PATH is left alone: tests use that to hide the real machine.
+    """
+    out = dict(env)
+    path = out.get("PATH", "")
+    parts = [p for p in path.split(os.pathsep) if p]
+    if not parts:
+        return out
+    home = home or Path(out.get("HOME") or Path.home())
+    prepend = [d for d in gui_bin_dirs(home) if d not in parts]
+    if prepend:
+        out["PATH"] = os.pathsep.join([*prepend, *parts])
+    return out
+
+
 def _candidate_dirs(home: Path) -> list[str]:
     """Where `codex` usually lives. Searched before PATH, so an earlier PATH
     folder cannot shadow a normal install."""
@@ -487,7 +511,7 @@ def find_codex(
     returned path and use it for every Codex command they run."""
     if ownership_issue():
         return None
-    env = os.environ if env is None else env
+    env = with_gui_path(dict(os.environ if env is None else env), home)
     explicit = (getattr(config, "codex_bin", "") or env.get("FREEFALL_CODEX_BIN") or "").strip()
     if explicit:
         p = os.path.expanduser(explicit)

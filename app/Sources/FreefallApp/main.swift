@@ -159,6 +159,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     /// lost the keyboard to VS Code, which took the front back within 0.4 s.
     /// A menu-bar click still opens the popover (`showCommandBox`).
     func openCommandBox() {
+        state.cornerBarMinimized = false
         state.noteBoxOpening()
         showCommandPanel()
     }
@@ -261,6 +262,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         state.noteBoxOpening()
         popover.performClose(nil)
         if let p = commandPanel, p.isVisible, screen == nil || p.screen == screen {
+            state.cornerBarMinimized = false
             p.makeKeyAndOrderFront(nil)
             CommandBoxFocus.focusWhenReady(p, activates: false, missed: { [weak self] in self?.state.keyboardMissed() })
             return
@@ -273,9 +275,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let fit = CommandPanelFit(initial: screen.visibleFrame,
                                   visibleFrame: { w in (w.screen ?? screen).visibleFrame },
                                   makeBox: { [weak self, state] limit in
-                                      self?.commandView(maximumHeight: limit) ?? PopoverView(state: state, maximumHeight: limit)
+                                      var box = self?.commandView(maximumHeight: limit)
+                                          ?? PopoverView(state: state, maximumHeight: limit)
+                                      box.compact = true
+                                      return box
                                   })
         let p = fit.panel
+        p.styleMask = [.borderless, .nonactivatingPanel, .fullSizeContentView]
+        p.isOpaque = false
+        p.backgroundColor = .clear
+        p.hasShadow = true
+        p.level = .statusBar
+        // Background drags move the bar. The text field and buttons take their own clicks.
+        p.isMovableByWindowBackground = true
+        placeCornerBar(p, fallback: screen)
         panelFit = fit
         let center = NotificationCenter.default
         panelWatch = [
@@ -295,10 +308,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
                 MainActor.assumeIsolated { CommandBoxKeyboard.shared.held = key }
             }
         }
+        panelWatch.append(center.addObserver(forName: NSWindow.didMoveNotification, object: p, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, let panel = self.commandPanel else { return }
+                self.state.saveCornerBarOrigin(panel.frame.origin)
+            }
+        })
+        // Expanding or collapsing changes the size; keep the saved corner on screen.
+        panelWatch.append(center.addObserver(forName: NSWindow.didResizeNotification, object: p, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, let panel = self.commandPanel, let visible = panel.screen?.visibleFrame else { return }
+                let origin = CornerBar.origin(saved: panel.frame.origin, size: panel.frame.size,
+                                              screens: [visible], fallback: visible)
+                if origin != panel.frame.origin { panel.setFrameOrigin(origin) }
+                self.state.saveCornerBarOrigin(panel.frame.origin)
+            }
+        })
         commandPanel = p
         p.makeKeyAndOrderFront(nil)
         CommandBoxKeyboard.shared.held = p.isKeyWindow
         CommandBoxFocus.focusWhenReady(p, activates: false, missed: { [weak self] in self?.state.keyboardMissed() })
+    }
+
+    /// Puts the bar where the user last left it, or in the bottom-right corner.
+    /// A saved point off every current display is clamped back onto one.
+    func placeCornerBar(_ panel: NSPanel, fallback screen: NSScreen) {
+        let size = panel.frame.size
+        let screens = NSScreen.screens.map(\.visibleFrame)
+        let origin = CornerBar.origin(saved: state.savedCornerBarOrigin(), size: size,
+                                      screens: screens, fallback: screen.visibleFrame)
+        panel.setFrameOrigin(origin)
     }
 
     func stopPanelWatch() {
@@ -388,10 +427,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         }
         if popover.isShown {
             popover.performClose(nil)
+        } else if let p = commandPanel, p.isVisible, state.cornerBarMinimized {
+            // One click on the menu-bar icon brings the minimized bar back.
+            state.cornerBarMinimized = false
+            p.makeKeyAndOrderFront(nil)
+            CommandBoxFocus.focusWhenReady(p, activates: false, missed: { [weak self] in self?.state.keyboardMissed() })
         } else if let p = commandPanel, p.isVisible {
             p.close()
         } else {
-            showCommandBox()
+            showCommandPanel()
         }
     }
 
@@ -412,6 +456,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             }
             m.addItem(.separator())
         }
+        let bar = NSMenuItem(title: "Show control bar", action: #selector(showControlBar), keyEquivalent: "")
+        bar.target = self
+        m.addItem(bar)
+        let box = NSMenuItem(title: "Command box", action: #selector(showFullCommandBox), keyEquivalent: "")
+        box.target = self
+        m.addItem(box)
         let settings = NSMenuItem(title: "Settings…", action: #selector(openSettingsWindow), keyEquivalent: ",")
         settings.target = self
         m.addItem(settings)
@@ -420,6 +470,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     @objc func openSettingsWindow() { show("settings") }
+
+    @objc func showControlBar() {
+        state.cornerBarMinimized = false
+        showCommandPanel()
+    }
+
+    @objc func showFullCommandBox() { showCommandBox() }
 
     /// The app menu's update item follows the update phase (title, progress, enabled).
     func refreshUpdateItem() {

@@ -12,11 +12,12 @@ Same boundary as the ChatGPT plan provider (providers/chatgpt.py):
   tokens; the CLI keeps its own state. The output is reduced to a category and
   dropped (it can hold an email address or a masked key).
 
-Only a ChatGPT sign-in can be used as a model today (`chatgpt:`). Anthropic's
-terms do not let other apps route requests through a Claude Free, Pro, Max or
-Ultra plan, so a signed-in Claude Code leads to an Anthropic API key instead.
-There is no Antigravity route yet. Kept in step with
-app/Sources/FreefallCore/AgentAccounts.swift.
+A ChatGPT sign-in can be used as a model (`chatgpt:`). A Claude plan sign-in
+can be used as a model (`claude-plan:`) by running the official Claude Code
+CLI the user already signed in; Freefall never reads its tokens. Anthropic's
+terms restrict third-party use of Claude plans, so the README and the Mac
+app say so before the user turns the Claude plan on. There is no Antigravity
+route yet. Kept in step with app/Sources/FreefallCore/AgentAccounts.swift.
 """
 
 from __future__ import annotations
@@ -91,7 +92,7 @@ CLIS = (
         "claude",
         ("auth", "status"),
         "Claude",
-        "an Anthropic API key (other apps may not use a Claude plan)",
+        "provider claude-plan: (no API key)",
         _classify_claude,
     ),
     AgentCLI(
@@ -111,7 +112,7 @@ def find(cli: AgentCLI, env: dict[str, str] | None = None, home: Path | None = N
     """Absolute path to a trusted `cli.binary`, or None. Looks only; never installs."""
     if chatgpt.ownership_issue():
         return None
-    env = os.environ if env is None else env
+    env = chatgpt.with_gui_path(dict(os.environ if env is None else env), home)
     if cli.id == "codex":
         return chatgpt.find_codex(None, env=env, home=home)
     seen: set[str] = set()
@@ -155,7 +156,7 @@ def run_status(argv: list[str], env: dict[str, str], cwd: str, timeout: float = 
 
 def check(cli: AgentCLI, env: dict[str, str] | None = None, home: Path | None = None, timeout: float = TIMEOUT) -> str:
     """One CLI's category: signed-in, api-key-only, signed-out, unknown, timed-out or missing."""
-    env = dict(os.environ if env is None else env)
+    env = chatgpt.with_gui_path(dict(os.environ if env is None else env), home)
     home = home or Path.home()
     exe = find(cli, env, home)
     if not exe:

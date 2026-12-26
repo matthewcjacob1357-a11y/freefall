@@ -52,6 +52,9 @@ import Testing
                 "Codex on an API key is not the ChatGPT plan")
         #expect(pick(keys(), .missing, ["llama3:8b"]) == "fake:demo", "a text-only model cannot see the screen")
         #expect(pick(keys(), .unchecked) == "fake:demo")
+        let claudeOnly = ModelChoice.firstWorking(keySaved: keys(), chatgpt: .signedOut, ollamaModels: [],
+                                                  picks: picks, claude: .plan)
+        #expect(BrainLaunch.spec(provider: claudeOnly.provider, model: claudeOnly.model) == "claude-plan:default")
     }
 
     @Test func withoutAPicksFileTheStaticDefaultsHold() {

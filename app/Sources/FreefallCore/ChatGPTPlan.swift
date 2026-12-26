@@ -78,11 +78,26 @@ public enum ChatGPTPlan {
         return "Codex did not report a ChatGPT sign-in. Try again."
     }
 
+    /// Folders a Finder-launched app does not inherit on PATH.
+    public static func guiBinDirectories(home: String) -> [String] {
+        ["\(home)/.local/bin", "/opt/homebrew/bin", "/usr/local/bin"]
+    }
+
+    /// PATH with those folders first. An empty PATH is left alone so tests
+    /// can hide the real machine.
+    public static func guiSearchPath(home: String, path: String?) -> String {
+        let parts = (path ?? "").split(separator: ":", omittingEmptySubsequences: true).map(String.init)
+        if parts.isEmpty { return path ?? "" }
+        var out: [String] = []
+        for dir in guiBinDirectories(home: home) + parts where !out.contains(dir) { out.append(dir) }
+        return out.joined(separator: ":")
+    }
+
     /// The usual install folders, searched before PATH so an earlier PATH
     /// folder cannot shadow a normal install. Kept in step with
     /// `_candidate_dirs` in src/freefall/providers/chatgpt.py.
     public static func candidateDirectories(home: String, nvmBins: [String] = []) -> [String] {
-        ["\(home)/.local/bin", "/opt/homebrew/bin", "/usr/local/bin", "\(home)/.npm-global/bin",
+        guiBinDirectories(home: home) + ["\(home)/.npm-global/bin",
          "\(home)/.bun/bin", "\(home)/.volta/bin", "\(home)/.cargo/bin"] + nvmBins.sorted(by: >)
     }
 
@@ -106,7 +121,8 @@ public enum ChatGPTPlan {
             return p.hasPrefix("/") && isTrusted(p) ? p : nil
         }
         var seen = Set<String>()
-        for dir in candidateDirectories(home: home, nvmBins: nvmBins) + pathDirectories(path, cwd: cwd)
+        for dir in candidateDirectories(home: home, nvmBins: nvmBins)
+            + pathDirectories(guiSearchPath(home: home, path: path), cwd: cwd)
         where dir.hasPrefix("/") && seen.insert(dir).inserted {
             let candidate = (dir as NSString).appendingPathComponent("codex")
             if isTrusted(candidate) { return candidate }

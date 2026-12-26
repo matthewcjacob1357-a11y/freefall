@@ -207,6 +207,19 @@ final class AppState: ObservableObject {
     }
     @Published var showBuddy: Bool { didSet { defaults.set(showBuddy, forKey: "showBuddy"); overlay.model.visible = showBuddy } }
     @Published var followCursor: Bool { didSet { defaults.set(followCursor, forKey: "followCursor"); overlay.model.followPointer = followCursor } }
+    /// The floating Control computer bar collapsed to a chip. Restored on the next launch.
+    @Published var cornerBarMinimized: Bool { didSet { defaults.set(cornerBarMinimized, forKey: "cornerBarMinimized") } }
+
+    /// Last dragged origin of the control bar, in screen points. Nil until the user moves it.
+    func savedCornerBarOrigin() -> CGPoint? {
+        guard defaults.object(forKey: "cornerBarX") != nil, defaults.object(forKey: "cornerBarY") != nil else { return nil }
+        return CGPoint(x: defaults.double(forKey: "cornerBarX"), y: defaults.double(forKey: "cornerBarY"))
+    }
+
+    func saveCornerBarOrigin(_ origin: CGPoint) {
+        defaults.set(Double(origin.x), forKey: "cornerBarX")
+        defaults.set(Double(origin.y), forKey: "cornerBarY")
+    }
     @Published var speed: Double { didSet { defaults.set(speed, forKey: "speed") } }
     @Published var letModelSeeFreefall: Bool { didSet { defaults.set(letModelSeeFreefall, forKey: "seeFreefall") } }
     /// Settings > Privacy: black out password manager windows in every frame (on by default).
@@ -399,6 +412,8 @@ final class AppState: ObservableObject {
     @Published var brainNote: String?
     /// "Use my ChatGPT plan": is the user's Codex CLI there and signed in (category only).
     @Published var chatgptSignIn: ChatGPTPlan.SignIn = .unchecked
+    /// "Use my Claude plan": is the user's Claude Code CLI there and signed in (category only).
+    @Published var claudeSignIn: ClaudePlan.SignIn = .unchecked
     /// Onboarding's "Signed in on this Mac": each agent CLI's own status check (category only).
     @Published var agentAccounts: [AgentCLI: AgentAccount] = [:]
     /// The onboarding page a first run left off on (`OnboardingStep.key`), so a
@@ -445,6 +460,9 @@ final class AppState: ObservableObject {
     /// "Sign in with ChatGPT": where `codex login` stands.
     @Published var chatgptSigningIn: ChatGPTPlan.SignInProgress = .idle
     var cancelChatGPTSignIn: (() -> Void)?
+    /// "Sign in with Claude": where `claude auth login` stands.
+    @Published var claudeSigningIn: ClaudePlan.SignInProgress = .idle
+    var cancelClaudeSignIn: (() -> Void)?
     /// Runs `codex login`; replaced in tests (no process, no browser). Calls
     /// `page` with a sign-in link it printed and `done(exit code, timed out)`
     /// on the main queue; returns a cancel action.
@@ -452,6 +470,12 @@ final class AppState: ObservableObject {
         = { launch, page, done in AppState.codexLogin(launch, page: page, done: done) }
     /// Where `codex` is and what it runs with; nil when it is not installed. Replaced in tests.
     lazy var findCodex: () -> CodexLaunch? = { AppState.codexLaunch() }
+    lazy var findClaude: () -> ClaudeLaunch? = { AppState.claudeLaunch() }
+    lazy var checkClaudeSignIn: (@escaping () -> Void) -> Void = { [unowned self] done in
+        self.checkClaudePlan(then: done)
+    }
+    lazy var runClaudeLogin: (ClaudeLaunch, @escaping (URL) -> Void, @escaping (Int32?, Bool) -> Void) -> () -> Void
+        = { launch, page, done in AppState.claudeLogin(launch, page: page, done: done) }
     /// Restart our brain so its Codex app-server reads a new sign-in; replaced in tests.
     lazy var restartBrainForNewSignIn: () -> Void = { [unowned self] in
         DispatchQueue.global().async { [self] in
@@ -547,7 +571,17 @@ final class AppState: ObservableObject {
         let storedCountdown = d.object(forKey: "countdown") as? Int ?? 3
         countdown = min(10, max(1, storedCountdown))
         showBuddy = d.object(forKey: "showBuddy") as? Bool ?? true
-        followCursor = d.object(forKey: "followCursor") as? Bool ?? true
+        // The idle orange Drop no longer follows the pointer by default.
+        // One migration turns off a stored true from an earlier install;
+        // Settings can turn it back on afterwards.
+        if d.object(forKey: "followCursorRemoved") as? Bool != true {
+            followCursor = false
+            d.set(false, forKey: "followCursor")
+            d.set(true, forKey: "followCursorRemoved")
+        } else {
+            followCursor = d.object(forKey: "followCursor") as? Bool ?? false
+        }
+        cornerBarMinimized = d.bool(forKey: "cornerBarMinimized")
         speed = d.object(forKey: "speed") as? Double ?? 0.5
         letModelSeeFreefall = d.bool(forKey: "seeFreefall")
         hidePasswordManagers = d.object(forKey: "hidePasswordManagers") as? Bool ?? true
@@ -1015,6 +1049,7 @@ final class AppState: ObservableObject {
     func chooseModel(_ name: String) {
         providerPickedForMe = false  // the user chose, even the card the app had picked
         if name == ChatGPTPlan.providerName { setUseChatGPTPlan(true); return }
+        if name == ClaudePlan.providerName { setUseClaudePlan(true); return }
         guard provider != name else { return }
         if name == "Demo" {
             useDemoModel()

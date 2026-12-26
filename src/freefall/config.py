@@ -143,6 +143,10 @@ _CWD_CONFIG_REFUSED = frozenset(
         "dexter_url",
         "dexter_allow_cleartext",
         "codex_bin",
+        "claude_bin",
+        "claude_effort",
+        "subscription_order",
+        "subscription_fallback",
         # Where the screen and the voice go: a cloned repo must not pick
         # another company than the one the user chose.
         "provider",
@@ -345,6 +349,14 @@ class Config:
     # installed or downloaded by Freefall, and never set by ./freefall.toml.
     codex_bin: str = ""
     codex_effort: str = "low"  # reasoning effort per planner turn; "" = the model's default
+    # Claude plan (provider "claude-plan:"): runs the user's own Claude Code CLI.
+    claude_bin: str = ""
+    claude_effort: str = "low"
+    # When no API key is configured, which subscription to try first, and
+    # whether a plan planner may fall back to the other plan on sign-in or
+    # rate-limit errors. A cloned repo cannot change these.
+    subscription_order: list[str] = field(default_factory=lambda: ["chatgpt", "claude-plan"])
+    subscription_fallback: bool = True
 
     # Ollama: thinking is off by default so thinking models
     # answer with command lines fast. [ollama] think = true keeps it on for
@@ -761,9 +773,10 @@ def load_config(
     cfg.stt_early = early
     # public #1220: a planner on this computer keeps the safety check and
     # speech-to-text on it too, unless the user named a hosted one.
-    from .safety.egress import keep_local
+    from .safety.egress import keep_local, keep_plan_roles
 
     cfg.kept_local = keep_local(cfg)
+    cfg.kept_local += keep_plan_roles(cfg)
     cfg.reasoning_effort = cfg.reasoning_effort.strip().lower()
     if cfg.reasoning_effort and cfg.reasoning_effort not in REASONING_EFFORTS:
         why = (

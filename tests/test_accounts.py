@@ -24,8 +24,12 @@ def _ignore_real_installs(monkeypatch):
     this machine (/opt/homebrew/bin, the ChatGPT desktop app's codex-cli) is never found,
     so never run, even when a fake fails its --version check."""
     real = accounts.chatgpt._candidate_dirs
+    real_gui = accounts.chatgpt.gui_bin_dirs
     monkeypatch.setattr(
         accounts.chatgpt, "_candidate_dirs", lambda home: [d for d in real(home) if d.startswith(str(home))]
+    )
+    monkeypatch.setattr(
+        accounts.chatgpt, "gui_bin_dirs", lambda home: [d for d in real_gui(home) if d.startswith(str(home))]
     )
 
 
@@ -80,7 +84,7 @@ def test_every_status_command(home, monkeypatch):
     assert found == {"codex": accounts.API_KEY_ONLY, "claude": accounts.SIGNED_IN, "antigravity": accounts.SIGNED_IN}
     lines = accounts.summary(found)
     assert not any("max" in line or "sk-" in line for line in lines)  # only categories
-    assert "Anthropic API key" in lines[1]
+    assert "claude-plan:" in lines[1]
 
 
 def test_a_hanging_cli_times_out_without_holding_up_the_others(home, monkeypatch):

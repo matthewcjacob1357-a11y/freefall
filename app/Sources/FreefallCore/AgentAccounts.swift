@@ -42,16 +42,19 @@ public enum AgentCLI: String, CaseIterable, Sendable {
     }
 
     /// An explicit path for this CLI (absolute; nothing else is tried).
-    public var explicitVariable: String? { self == .codex ? "FREEFALL_CODEX_BIN" : nil }
+    public var explicitVariable: String? {
+        switch self {
+        case .codex: return "FREEFALL_CODEX_BIN"
+        case .claude: return "FREEFALL_CLAUDE_BIN"
+        case .antigravity: return nil
+        }
+    }
 
     /// What the card's button does.
     public var route: AgentRoute {
         switch self {
         case .codex: return .provider(ChatGPTPlan.providerName)
-        // Anthropic's terms do not let other apps route requests through a
-        // Claude Free, Pro, Max or Ultra plan, so a signed-in Claude Code
-        // leads to the Anthropic API key instead (docs/onboarding.md).
-        case .claude: return .manual("Anthropic")
+        case .claude: return .provider(ClaudePlan.providerName)
         // No Antigravity route yet; Gemini with a key is the nearest one.
         case .antigravity: return .manual("Gemini")
         }
@@ -61,7 +64,7 @@ public enum AgentCLI: String, CaseIterable, Sendable {
     public var cardLine: String {
         switch self {
         case .codex: return "Your ChatGPT plan through the Codex CLI. No API key."
-        case .claude: return "Anthropic lets only its own apps use a Claude plan. Add an Anthropic API key instead."
+        case .claude: return "Your Claude plan through the Claude Code CLI. No API key. Check Anthropic's terms first."
         case .antigravity: return "Freefall cannot use Antigravity yet. A Gemini API key works today."
         }
     }
@@ -70,7 +73,7 @@ public enum AgentCLI: String, CaseIterable, Sendable {
     public var buttonTitle: String {
         switch self {
         case .codex: return "Use ChatGPT"
-        case .claude: return "Add Anthropic key"
+        case .claude: return "Use Claude"
         case .antigravity: return "Add Gemini key"
         }
     }
@@ -240,7 +243,7 @@ public enum AgentAccounts {
         }
         var seen = Set<String>()
         for dir in ChatGPTPlan.candidateDirectories(home: home, nvmBins: nvmBins)
-            + ChatGPTPlan.pathDirectories(path, cwd: cwd)
+            + ChatGPTPlan.pathDirectories(ChatGPTPlan.guiSearchPath(home: home, path: path), cwd: cwd)
         where dir.hasPrefix("/") && seen.insert(dir).inserted {
             let candidate = (dir as NSString).appendingPathComponent(cli.binary)
             if isTrusted(candidate) { return candidate }

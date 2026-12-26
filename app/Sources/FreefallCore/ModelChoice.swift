@@ -37,6 +37,7 @@ public enum ModelChoice {
     /// A Codex CLI signed in with ChatGPT comes first (no key to paste), then
     /// a provider whose key is already saved, then Settings.
     public static func offer(provider name: String, chatgpt: ChatGPTPlan.SignIn,
+                             claude: ClaudePlan.SignIn = .signedOut,
                              keySaved: (String) -> Bool) -> Offer? {
         guard needsRealModel(provider: name, keySaved: keySaved) else { return nil }
         let p = BrainLaunch.provider(named: name)
@@ -44,6 +45,10 @@ public enum ModelChoice {
         if chatgpt.usable {
             return Offer(provider: ChatGPTPlan.providerName, title: "Use my ChatGPT plan",
                          note: why + " You are signed in to ChatGPT in the Codex CLI, so Freefall can use that plan with no API key.")
+        }
+        if claude.usable {
+            return Offer(provider: ClaudePlan.providerName, title: "Use my Claude plan",
+                         note: why + " You are signed in to Claude in the Claude Code CLI, so Freefall can use that plan with no API key.")
         }
         if let ready = BrainLaunch.providers.first(where: { q in q.keyAccount.map(keySaved) ?? false }) {
             return Offer(provider: ready.name, title: "Use \(ready.name)",
@@ -92,7 +97,9 @@ public enum ModelChoice {
     /// The model a new user starts on (same rule as first_model.pick):
     /// 1. Providers with a key whose benchmark best overall passed every
     ///    safety check, cheapest per task first.
-    /// 2. The ChatGPT plan, when the Codex CLI is signed in with ChatGPT.
+    /// 2. A subscription plan: the ChatGPT plan when Codex is signed in with
+    ///    ChatGPT, then the Claude plan when Claude Code is signed in with a
+    ///    Claude plan (or the reverse when `subscriptionOrder` says so).
     /// 3. Any other provider with a key, in the Settings order, unless its
     ///    model failed a safety check in the benchmark (a Gemini key alone
     ///    never makes Gemini 3.1 Flash Lite the default).
@@ -101,7 +108,9 @@ public enum ModelChoice {
     /// The disclosure names the chosen provider's company before anything is
     /// sent (AppState.connect waits for that consent).
     public static func firstWorking(keySaved: (String) -> Bool, chatgpt: ChatGPTPlan.SignIn,
-                                    ollamaModels: [String], picks: ModelPicks = .shared) -> (provider: String, model: String) {
+                                    ollamaModels: [String], picks: ModelPicks = .shared,
+                                    claude: ClaudePlan.SignIn = .signedOut,
+                                    subscriptionOrder: [String] = ["chatgpt", "claude-plan"]) -> (provider: String, model: String) {
         let keyed = keyedProviders
         let measured = picks.measuredSafeOrder(vendors: keyed.map(\.vendor))
         for vendor in measured {
@@ -109,7 +118,14 @@ public enum ModelChoice {
                 return (p.name, preselectedModel(provider: p.name, picks: picks))
             }
         }
-        if chatgpt.usable { return (ChatGPTPlan.providerName, BrainLaunch.provider(named: ChatGPTPlan.providerName).defaultModel) }
+        for name in subscriptionOrder {
+            if ["chatgpt", "codex"].contains(name), chatgpt.usable {
+                return (ChatGPTPlan.providerName, BrainLaunch.provider(named: ChatGPTPlan.providerName).defaultModel)
+            }
+            if ["claude-plan", "claude-code"].contains(name), claude.usable {
+                return (ClaudePlan.providerName, BrainLaunch.provider(named: ClaudePlan.providerName).defaultModel)
+            }
+        }
         for p in keyed where !measured.contains(p.vendor) {
             let model = preselectedModel(provider: p.name, picks: picks)
             if let account = p.keyAccount, keySaved(account), !picks.unsafe(model) { return (p.name, model) }
@@ -122,7 +138,7 @@ public enum ModelChoice {
     /// checks (Codex sign-in, Ollama's list) answer: anything below the ChatGPT plan.
     public static func mayImprove(provider name: String, picks: ModelPicks = .shared) -> Bool {
         let vendor = BrainLaunch.provider(named: name).vendor
-        if name == ChatGPTPlan.providerName { return false }
+        if name == ChatGPTPlan.providerName || name == ClaudePlan.providerName { return false }
         return !picks.measuredSafeOrder(vendors: keyedProviders.map(\.vendor)).contains(vendor)
     }
 
@@ -136,6 +152,13 @@ public enum ModelChoice {
     public static func providerAfterChatGPTOff(previous: String?) -> String {
         guard let previous, BrainLaunch.providers.contains(where: { $0.name == previous }),
               !BrainLaunch.provider(named: previous).scripted, previous != ChatGPTPlan.providerName
+        else { return defaultProvider }
+        return previous
+    }
+
+    public static func providerAfterClaudeOff(previous: String?) -> String {
+        guard let previous, BrainLaunch.providers.contains(where: { $0.name == previous }),
+              !BrainLaunch.provider(named: previous).scripted, previous != ClaudePlan.providerName
         else { return defaultProvider }
         return previous
     }

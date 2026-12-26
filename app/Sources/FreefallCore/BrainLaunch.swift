@@ -55,6 +55,8 @@ public enum BrainLaunch {
                  defaultModel: "qwen3-vl:4b-instruct", keyHint: "Runs on this Mac with Ollama, no key needed"),
         Provider(name: ChatGPTPlan.providerName, vendor: "chatgpt", keyAccount: nil,
                  defaultModel: "default", keyHint: "Uses your own Codex CLI (codex login), no API key"),
+        Provider(name: ClaudePlan.providerName, vendor: "claude-plan", keyAccount: nil,
+                 defaultModel: "default", keyHint: "Uses your own Claude Code CLI (claude auth login), no API key"),
         Provider(name: "Demo", vendor: "fake", keyAccount: nil,
                  defaultModel: "demo", keyHint: "A scripted model for a first look: no key, no network"),
     ]
@@ -106,6 +108,8 @@ public enum BrainLaunch {
         env["FREEFALL_APP_KEYS"] = given.keys.sorted().joined(separator: ",")
         env["FREEFALL_EXIT_WITH_APP"] = "1"
         env["PYTHONUNBUFFERED"] = "1"
+        let home = env["HOME"] ?? NSHomeDirectory()
+        env["PATH"] = ChatGPTPlan.guiSearchPath(home: home, path: env["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin")
         return env
     }
 
