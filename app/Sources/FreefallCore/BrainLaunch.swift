@@ -108,6 +108,8 @@ public enum BrainLaunch {
         env["FREEFALL_APP_KEYS"] = given.keys.sorted().joined(separator: ",")
         env["FREEFALL_EXIT_WITH_APP"] = "1"
         env["PYTHONUNBUFFERED"] = "1"
+        let home = env["HOME"] ?? NSHomeDirectory()
+        env["PATH"] = ChatGPTPlan.guiSearchPath(home: home, path: env["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin")
         return env
     }
 

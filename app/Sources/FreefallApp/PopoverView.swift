@@ -10,6 +10,8 @@ struct PopoverView: View {
     /// The tallest the box may be on the screen it opens on
     /// (`CommandBox.maxHeight`); nil for previews and `--shot` renders.
     var maximumHeight: CGFloat?
+    /// The floating bar: one prompt and a mic, snapped to a screen corner.
+    var compact = false
     @ViewState private var activityHeight: CGFloat = 0
     @FocusState var askFocused: Bool
 
@@ -25,6 +27,46 @@ struct PopoverView: View {
     }
 
     var body: some View {
+        if compact {
+            cornerBar
+        } else {
+            fullBox
+        }
+    }
+
+    /// The Skydive-style corner bar: placeholder and a round mic, nothing else.
+    private var cornerBar: some View {
+        HStack(spacing: 10) {
+            TextField("Control computer", text: $state.draft)
+                .textFieldStyle(.plain)
+                .font(.system(size: 16, weight: .medium))
+                .foregroundStyle(Color.white.opacity(0.92))
+                .focused($askFocused)
+                .onSubmit { state.ask(state.draft) }
+            Button { state.listening ? state.stopListening() : state.startListening() } label: {
+                ZStack {
+                    Circle().fill(state.listening ? Color.red.opacity(0.72) : Color.white.opacity(0.10))
+                    Image(systemName: state.listening ? "mic.fill" : "mic")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Color.white.opacity(0.92))
+                }
+                .frame(width: 34, height: 34)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(state.listening ? "Stop listening" : "Talk")
+        }
+        .padding(.leading, 18)
+        .padding(.trailing, 8)
+        .padding(.vertical, 8)
+        .frame(width: 340, height: 52)
+        .background(
+            Capsule(style: .continuous)
+                .fill(Color(red: 0.18, green: 0.22, blue: 0.30).opacity(0.88))
+                .overlay(Capsule(style: .continuous).stroke(Color.white.opacity(0.14), lineWidth: 1))
+        )
+    }
+
+    private var fullBox: some View {
         VStack(spacing: 0) {
             header.padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 10)
             if let note = state.brainNote, state.status != .connected {

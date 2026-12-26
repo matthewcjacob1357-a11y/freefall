@@ -5,7 +5,7 @@
   <key>CFBundleDevelopmentRegion</key>
   <string>en</string>
   <key>CFBundleExecutable</key>
-  <string>launcher</string>
+  <string>RoutingDashboard</string>
   <key>CFBundleIdentifier</key>
   <string>run.freefall.routing-dashboard</string>
   <key>CFBundleInfoDictionaryVersion</key>
@@ -17,10 +17,16 @@
   <key>CFBundleShortVersionString</key>
   <string>0.3.1</string>
   <key>CFBundleVersion</key>
-  <string>1</string>
+  <string>2</string>
   <key>LSMinimumSystemVersion</key>
   <string>14.0</string>
+  <key>LSUIElement</key>
+  <true/>
   <key>NSHighResolutionCapable</key>
   <true/>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Routing Dashboard listens on this Mac so you can speak a request. Speech stays on this computer.</string>
+  <key>NSSpeechRecognitionUsageDescription</key>
+  <string>Routing Dashboard uses Apple's on-device speech recognition. Nothing is sent for it.</string>
 </dict>
 </plist>

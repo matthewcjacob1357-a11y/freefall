@@ -444,25 +444,33 @@ Run `freefall serve` with the app connected and the MCP server drives the app th
 | `chatgpt:` or `chatgpt:<model>` | your ChatGPT plan, no API key: runs the Codex CLI you installed and signed in with (`codex login`), locked down (no shell, apps, web search or MCP servers, read-only, ephemeral) to one tool that returns command lines. In the app: Settings > Models > Use my ChatGPT plan |
 | `claude-plan:` or `claude-plan:<model>` | your Claude plan, no API key: runs the Claude Code CLI you installed and signed in with (`claude auth login`), locked down (print mode, no tools, no MCP, no session saved) and returns command lines. `claude:` stays the Anthropic API alias and still needs `ANTHROPIC_API_KEY`. In the app: Settings > Models > Use my Claude plan |
 
-### Routing dashboard (Mac)
+### Floating control bar
 
-A small Mac app shows the same routing in one place: which plan is signed in, which planner Freefall would pick, and which jobs stay on this computer (safety checker, speech, Live). It never shows keys or tokens.
+Freefall.app opens as a corner bar: type in **Control computer**, or tap the mic. Speech uses the Mac's microphone and Freefall's on-device speech path, with no API key. The idle orange Drop no longer follows your pointer (Settings > General > Follow my cursor when idle can turn that back on).
 
-From a source checkout:
+Build and open Freefall.app on an Apple Silicon Mac:
 
 ```bash
-python3 dashboard/server.py
-# then open http://127.0.0.1:8766
+make app-adhoc
+open app/build/Freefall.app
 ```
 
-Or build the downloadable app:
+### Routing dashboard (Mac)
+
+A floating overlay, like a compact computer-control bar: type in **Control computer**, or tap the mic. Speech uses Apple's on-device recognizer, with no API key. Requests go to a signed-in ChatGPT plan first, then Claude. The menu-bar dot opens routing status. Keys and tokens are never shown.
+
+Build and open it on an Apple Silicon Mac (Command Line Tools, Python 3.11+ or uv):
 
 ```bash
 sh scripts/build_routing_dashboard_app.sh
 open "dist/Routing Dashboard.app"
 ```
 
-The zip is `dist/Routing-Dashboard-macOS.zip`. On first open, macOS may ask you to allow an unsigned app: right-click the app and choose Open.
+The zip is `dist/Routing-Dashboard-macOS.zip`. On first open, macOS may ask you to allow an unsigned app: right-click the app and choose Open. Allow Microphone and Speech Recognition when asked.
+
+GUI apps do not inherit `~/.local/bin`, so the overlay looks there, in `/opt/homebrew/bin` and `/usr/local/bin` for `codex`, `claude`, `uv` and Python 3.11+. It will not attach to a different program that happens to be on port 8766.
+
+Freefall's idle orange Drop no longer follows your pointer. Settings > General > Follow my cursor when idle can turn that back on.
 
 ### Use a ChatGPT or Claude plan (no API key)
 

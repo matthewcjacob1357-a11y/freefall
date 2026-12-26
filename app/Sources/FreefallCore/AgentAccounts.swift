@@ -243,7 +243,7 @@ public enum AgentAccounts {
         }
         var seen = Set<String>()
         for dir in ChatGPTPlan.candidateDirectories(home: home, nvmBins: nvmBins)
-            + ChatGPTPlan.pathDirectories(path, cwd: cwd)
+            + ChatGPTPlan.pathDirectories(ChatGPTPlan.guiSearchPath(home: home, path: path), cwd: cwd)
         where dir.hasPrefix("/") && seen.insert(dir).inserted {
             let candidate = (dir as NSString).appendingPathComponent(cli.binary)
             if isTrusted(candidate) { return candidate }

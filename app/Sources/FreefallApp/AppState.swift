@@ -558,7 +558,16 @@ final class AppState: ObservableObject {
         let storedCountdown = d.object(forKey: "countdown") as? Int ?? 3
         countdown = min(10, max(1, storedCountdown))
         showBuddy = d.object(forKey: "showBuddy") as? Bool ?? true
-        followCursor = d.object(forKey: "followCursor") as? Bool ?? true
+        // The idle orange Drop no longer follows the pointer by default.
+        // One migration turns off a stored true from an earlier install;
+        // Settings can turn it back on afterwards.
+        if d.object(forKey: "followCursorRemoved") as? Bool != true {
+            followCursor = false
+            d.set(false, forKey: "followCursor")
+            d.set(true, forKey: "followCursorRemoved")
+        } else {
+            followCursor = d.object(forKey: "followCursor") as? Bool ?? false
+        }
         speed = d.object(forKey: "speed") as? Double ?? 0.5
         letModelSeeFreefall = d.bool(forKey: "seeFreefall")
         hidePasswordManagers = d.object(forKey: "hidePasswordManagers") as? Bool ?? true

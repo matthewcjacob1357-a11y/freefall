@@ -112,7 +112,7 @@ def find(cli: AgentCLI, env: dict[str, str] | None = None, home: Path | None = N
     """Absolute path to a trusted `cli.binary`, or None. Looks only; never installs."""
     if chatgpt.ownership_issue():
         return None
-    env = os.environ if env is None else env
+    env = chatgpt.with_gui_path(dict(os.environ if env is None else env), home)
     if cli.id == "codex":
         return chatgpt.find_codex(None, env=env, home=home)
     seen: set[str] = set()
@@ -156,7 +156,7 @@ def run_status(argv: list[str], env: dict[str, str], cwd: str, timeout: float = 
 
 def check(cli: AgentCLI, env: dict[str, str] | None = None, home: Path | None = None, timeout: float = TIMEOUT) -> str:
     """One CLI's category: signed-in, api-key-only, signed-out, unknown, timed-out or missing."""
-    env = dict(os.environ if env is None else env)
+    env = chatgpt.with_gui_path(dict(os.environ if env is None else env), home)
     home = home or Path.home()
     exe = find(cli, env, home)
     if not exe:

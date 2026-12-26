@@ -100,7 +100,7 @@ def find_claude(
     """Absolute path to the user's Claude Code CLI, or None. Never installs."""
     if chatgpt.ownership_issue():
         return None
-    env = os.environ if env is None else env
+    env = chatgpt.with_gui_path(dict(os.environ if env is None else env), home)
     home = home or Path.home()
     explicit = (getattr(config, "claude_bin", "") or env.get("FREEFALL_CLAUDE_BIN") or "").strip()
     if explicit:

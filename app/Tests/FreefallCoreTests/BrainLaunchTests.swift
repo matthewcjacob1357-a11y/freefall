@@ -38,7 +38,10 @@ import Testing
         // Not a model key: the user's own pointer server and other settings stay.
         #expect(env["FREEFALL_DEXTER_KEY"] == "own-server" && env["FREEFALL_PROVIDER"] == "ollama:m")
         #expect(env["FREEFALL_APP_KEYS"] == "OPENROUTER_API_KEY")
-        #expect(env["FREEFALL_EXIT_WITH_APP"] == "1" && env["PYTHONUNBUFFERED"] == "1" && env["PATH"] == "/usr/bin")
+        #expect(env["FREEFALL_EXIT_WITH_APP"] == "1" && env["PYTHONUNBUFFERED"] == "1")
+        let path = (env["PATH"] ?? "").split(separator: ":").map(String.init)
+        #expect(path.contains("/usr/bin"))
+        #expect(path.starts(with: ChatGPTPlan.guiBinDirectories(home: NSHomeDirectory())))
         #expect(BrainLaunch.childEnvironment(base: [:], keys: [:])["FREEFALL_APP_KEYS"] == "")
         // Every Keychain account is a key name that is stripped when inherited.
         #expect(BrainLaunch.keyAccounts.allSatisfy { BrainLaunch.isInheritedAPIKeyEnv($0) })

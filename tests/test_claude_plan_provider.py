@@ -33,8 +33,12 @@ posix_only = pytest.mark.skipif(sys.platform == "win32", reason="the fake Claude
 @pytest.fixture(autouse=True)
 def _ignore_real_claude_install(monkeypatch):
     real = claude_plan.chatgpt._candidate_dirs
+    real_gui = claude_plan.chatgpt.gui_bin_dirs
     monkeypatch.setattr(
         claude_plan.chatgpt, "_candidate_dirs", lambda home: [d for d in real(home) if d.startswith(str(home))]
+    )
+    monkeypatch.setattr(
+        claude_plan.chatgpt, "gui_bin_dirs", lambda home: [d for d in real_gui(home) if d.startswith(str(home))]
     )
 
 

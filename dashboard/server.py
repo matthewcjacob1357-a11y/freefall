@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import json
 import os
+import socket
+import subprocess
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -19,12 +21,23 @@ ROOT = Path(__file__).resolve().parent
 STATIC = ROOT / "static"
 HOST = "127.0.0.1"
 PORT = int(os.environ.get("FREEFALL_DASHBOARD_PORT", "8766"))
+APP_ID = "freefall-routing-dashboard"
+ASK_LIMIT = 8_000
 
 # Source checkout: repo/src. Packaged Mac app: Resources/src next to dashboard/.
 for src in (ROOT.parent / "src", ROOT.parent.parent / "src"):
     if (src / "freefall").is_dir() and str(src) not in sys.path:
         sys.path.insert(0, str(src))
         break
+
+from freefall.providers import chatgpt as _chatgpt  # noqa: E402
+
+
+def prepare_gui_path() -> None:
+    """GUI launches miss ~/.local/bin, Homebrew and /usr/local/bin on PATH."""
+    updated = _chatgpt.with_gui_path(dict(os.environ))
+    if updated.get("PATH"):
+        os.environ["PATH"] = updated["PATH"]
 
 
 def _key_present(vendor: str) -> bool:
@@ -61,6 +74,7 @@ def snapshot() -> dict:
     from freefall.config import Config
     from freefall.providers import chatgpt, claude_plan
 
+    prepare_gui_path()
     cfg = Config()
     found = accounts.detect()
     chatgpt_state = found.get("codex", accounts.MISSING)
@@ -116,6 +130,7 @@ def snapshot() -> dict:
         },
     ]
     return {
+        "app": APP_ID,
         "pick": pick,
         "configured_provider": cfg.provider,
         "subscription_order": list(cfg.subscription_order),
@@ -153,6 +168,119 @@ def snapshot() -> dict:
     }
 
 
+def ask(prompt: str) -> dict:
+    """One locked-down text turn on the signed-in plan. Never runs tools."""
+    text = (prompt or "").strip()
+    if not text:
+        raise ValueError("Type a request first.")
+    if len(text) > ASK_LIMIT:
+        raise ValueError("That request is too long.")
+    data = snapshot()
+    route = None
+    for name in data.get("subscription_order") or ["chatgpt", "claude-plan"]:
+        key = str(name)
+        if key in ("chatgpt", "codex") and data["plans"]["chatgpt"]["usable"]:
+            route = "chatgpt"
+            break
+        if key in ("claude-plan", "claude-code", "claude") and data["plans"]["claude"]["usable"]:
+            route = "claude"
+            break
+    if route is None:
+        raise RuntimeError("Sign in with ChatGPT (`codex login`) or Claude (`claude auth login`) first.")
+    if route == "chatgpt":
+        reply = _ask_codex(text)
+    else:
+        reply = _ask_claude(text)
+    return {"app": APP_ID, "route": route, "reply": reply}
+
+
+def _ask_claude(prompt: str) -> str:
+    from freefall.providers import claude_plan
+
+    exe = claude_plan.find_claude()
+    if not exe:
+        raise RuntimeError(claude_plan.INSTALL_HINT)
+    argv = [
+        exe,
+        "-p",
+        prompt,
+        "--bare",
+        "--tools",
+        "",
+        "--disallowedTools",
+        "*",
+        "--permission-mode",
+        "dontAsk",
+        "--permission-prompts",
+        "none",
+        "--strict-mcp-config",
+        "--mcp-config",
+        '{"mcpServers":{}}',
+        "--no-session-persistence",
+        "--disable-slash-commands",
+        "--no-chrome",
+        "--max-turns",
+        "1",
+        "--output-format",
+        "text",
+    ]
+    return _run_cli(argv, claude_plan.child_env(exe), "Claude Code")
+
+
+def _ask_codex(prompt: str) -> str:
+    from freefall.providers import chatgpt
+
+    exe = chatgpt.find_codex()
+    if not exe:
+        raise RuntimeError(chatgpt.INSTALL_HINT)
+    argv = [
+        exe,
+        "exec",
+        "--sandbox",
+        "read-only",
+        "--skip-git-repo-check",
+        prompt,
+    ]
+    return _run_cli(argv, chatgpt.child_env(exe), "Codex")
+
+
+def _run_cli(argv: list[str], env: dict[str, str], label: str) -> str:
+    try:
+        proc = subprocess.run(
+            argv,
+            env=env,
+            cwd=str(Path.home()),
+            capture_output=True,
+            text=True,
+            timeout=90,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise RuntimeError(f"{label} could not finish ({exc})") from exc
+    out = (proc.stdout or "").strip()
+    err = (proc.stderr or "").strip()
+    if proc.returncode != 0 and not out:
+        raise RuntimeError(f"{label} failed" + (f": {err[-300:]}" if err else ""))
+    return out or err or f"{label} returned no text."
+
+
+def port_free(port: int) -> bool:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            sock.bind((HOST, port))
+        except OSError:
+            return False
+    return True
+
+
+def choose_port(preferred: int = PORT) -> int:
+    for port in range(preferred, preferred + 10):
+        if port_free(port):
+            return port
+    raise RuntimeError(f"No free port near {preferred}")
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt: str, *args) -> None:
         sys.stderr.write("dashboard: " + (fmt % args) + "\n")
@@ -187,10 +315,38 @@ class Handler(BaseHTTPRequestHandler):
             return
         self._send(404, b"not found", "text/plain; charset=utf-8")
 
+    def do_POST(self) -> None:  # noqa: N802
+        path = urlparse(self.path).path
+        if path != "/api/ask":
+            self._send(404, b"not found", "text/plain; charset=utf-8")
+            return
+        length = int(self.headers.get("Content-Length") or "0")
+        if length <= 0 or length > ASK_LIMIT + 200:
+            self._send(400, json.dumps({"error": "Type a request first."}).encode(), "application/json; charset=utf-8")
+            return
+        try:
+            body = json.loads(self.rfile.read(length).decode())
+            payload = ask(str(body.get("prompt") or ""))
+            self._send(200, json.dumps(payload).encode(), "application/json; charset=utf-8")
+        except Exception as exc:  # noqa: BLE001
+            self._send(400, json.dumps({"error": str(exc)}).encode(), "application/json; charset=utf-8")
+
+
+def port_file() -> Path:
+    override = os.environ.get("FREEFALL_DASHBOARD_PORT_FILE")
+    if override:
+        return Path(override)
+    return Path.home() / "Library/Application Support/Freefall/routing-dashboard.port"
+
 
 def main() -> None:
-    httpd = ThreadingHTTPServer((HOST, PORT), Handler)
-    print(f"Routing dashboard: http://{HOST}:{PORT}", flush=True)
+    prepare_gui_path()
+    port = choose_port(PORT)
+    path = port_file()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(str(port), encoding="utf-8")
+    httpd = ThreadingHTTPServer((HOST, port), Handler)
+    print(f"Routing dashboard: http://{HOST}:{port}", flush=True)
     httpd.serve_forever()
 
 

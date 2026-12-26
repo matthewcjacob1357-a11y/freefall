@@ -42,6 +42,9 @@ import Testing
             #expect(asked.allSatisfy { $0.hasPrefix("/") && !$0.hasPrefix("/w/") }, "\(path): \(asked)")
         }
         #expect(ChatGPTPlan.pathDirectories(".:/usr/bin::bin:/w:/opt/x", cwd: "/w") == ["/usr/bin", "/opt/x"])
+        #expect(ChatGPTPlan.guiSearchPath(home: "/h", path: "/usr/bin:/bin")
+                == "/h/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin")
+        #expect(ChatGPTPlan.guiSearchPath(home: "/h", path: "") == "")
         #expect(ChatGPTPlan.find(path: nil, home: "/h", explicit: "codex", cwd: "/w", isTrusted: { _ in true }) == nil)
         #expect(ChatGPTPlan.find(path: nil, home: "/h", explicit: "./codex", cwd: "/w", isTrusted: { _ in true }) == nil)
     }

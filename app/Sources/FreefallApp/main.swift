@@ -273,9 +273,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let fit = CommandPanelFit(initial: screen.visibleFrame,
                                   visibleFrame: { w in (w.screen ?? screen).visibleFrame },
                                   makeBox: { [weak self, state] limit in
-                                      self?.commandView(maximumHeight: limit) ?? PopoverView(state: state, maximumHeight: limit)
+                                      var box = self?.commandView(maximumHeight: limit)
+                                          ?? PopoverView(state: state, maximumHeight: limit)
+                                      box.compact = true
+                                      return box
                                   })
         let p = fit.panel
+        p.styleMask = [.borderless, .nonactivatingPanel, .fullSizeContentView]
+        p.isOpaque = false
+        p.backgroundColor = .clear
+        p.hasShadow = true
+        p.level = .statusBar
+        if let screen = p.screen ?? NSScreen.main {
+            let v = screen.visibleFrame
+            let size = p.frame.size
+            p.setFrameOrigin(NSPoint(x: v.maxX - size.width - 18, y: v.minY + 18))
+        }
         panelFit = fit
         let center = NotificationCenter.default
         panelWatch = [

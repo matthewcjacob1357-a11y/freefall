@@ -78,7 +78,8 @@ public enum ClaudePlan {
             return p.hasPrefix("/") && isTrusted(p) ? p : nil
         }
         var seen = Set<String>()
-        for dir in candidateDirectories(home: home, nvmBins: nvmBins) + ChatGPTPlan.pathDirectories(path, cwd: cwd)
+        for dir in candidateDirectories(home: home, nvmBins: nvmBins)
+            + ChatGPTPlan.pathDirectories(ChatGPTPlan.guiSearchPath(home: home, path: path), cwd: cwd)
         where dir.hasPrefix("/") && seen.insert(dir).inserted {
             let candidate = (dir as NSString).appendingPathComponent("claude")
             if isTrusted(candidate) { return candidate }

@@ -24,8 +24,12 @@ def _ignore_real_installs(monkeypatch):
     this machine (/opt/homebrew/bin, the ChatGPT desktop app's codex-cli) is never found,
     so never run, even when a fake fails its --version check."""
     real = accounts.chatgpt._candidate_dirs
+    real_gui = accounts.chatgpt.gui_bin_dirs
     monkeypatch.setattr(
         accounts.chatgpt, "_candidate_dirs", lambda home: [d for d in real(home) if d.startswith(str(home))]
+    )
+    monkeypatch.setattr(
+        accounts.chatgpt, "gui_bin_dirs", lambda home: [d for d in real_gui(home) if d.startswith(str(home))]
     )
 
 
